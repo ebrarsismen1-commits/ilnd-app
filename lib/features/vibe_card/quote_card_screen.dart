@@ -1,10 +1,7 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:ilnd_app/core/ilnd/ilnd_memory.dart';
 import 'package:ilnd_app/core/repositories/referral_repository.dart';
 import 'package:ilnd_app/core/services/analytics_service.dart';
@@ -14,6 +11,7 @@ import 'package:ilnd_app/core/widgets/animated_background.dart';
 import 'package:ilnd_app/core/widgets/ilnd_toast.dart';
 import 'package:ilnd_app/core/widgets/pressable.dart';
 import 'package:ilnd_app/features/onboarding/onboarding_provider.dart';
+import 'package:ilnd_app/features/vibe_card/card_capture.dart';
 import 'package:ilnd_app/features/vibe_card/quote_card_widget.dart';
 import 'package:ilnd_app/l10n/app_localizations.dart';
 
@@ -42,27 +40,20 @@ class _QuoteCardScreenState extends ConsumerState<QuoteCardScreen> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final boundary =
-          _captureKey.currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
-      if (boundary == null) return;
-
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-      final bytes = byteData.buffer.asUint8List();
-
       final code =
           ref.read(myGrowthProfileProvider).valueOrNull?.referralCode ?? '';
-      final shareText = code.isEmpty
-          ? l10n.quoteCardShareText
-          : l10n.quoteCardShareTextWithCode(code);
-
-      await Share.shareXFiles([
-        XFile.fromData(bytes, mimeType: 'image/png', name: 'ilnd-quote.png'),
-      ], text: shareText);
-
-      unawaited(AnalyticsService.logEvent('quote_card_shared'));
+      final ok = await shareCardCapture(
+        captureKey: _captureKey,
+        text: code.isEmpty
+            ? l10n.quoteCardShareText
+            : l10n.quoteCardShareTextWithCode(code),
+        fileName: 'ilnd-quote.png',
+      );
+      if (ok) {
+        unawaited(AnalyticsService.logEvent('quote_card_shared'));
+      } else if (mounted) {
+        IlndToast.error(context, l10n.vibeCardShareFailed);
+      }
     } catch (_) {
       if (mounted) IlndToast.error(context, l10n.vibeCardShareFailed);
     } finally {
